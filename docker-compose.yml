@@ -1,0 +1,237 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  db:
+    image: postgres:15-alpine
+    container_name: model_orchestrator_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+      POSTGRES_DB: ${POSTGRES_DB:-model_orchestrator}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - model_net
+
+  # Redis Queue
+  redis:
+    image: redis:7-alpine
+    container_name: model_orchestrator_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - model_net
+
+  # Flask API (Orchestrator)
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: model_orchestrator_api
+    ports:
+      - "5000:5000"
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - FLASK_ENV=${FLASK_ENV:-development}
+    volumes:
+      - ./api:/app/api
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+
+  # Model Worker 1 - ResNet18
+  worker_1:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+      args:
+        MODEL_TYPE: resnet18
+    container_name: model_worker_resnet18
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - MODEL_TYPE=resnet18
+      - WORKER_NAME=worker_resnet18
+    volumes:
+      - ./workers:/app/workers
+      - ./models:/app/models
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  # Model Worker 2 - MobileNetV2
+  worker_2:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+      args:
+        MODEL_TYPE: mobilenet_v2
+    container_name: model_worker_mobilenet
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - MODEL_TYPE=mobilenet_v2
+      - WORKER_NAME=worker_mobilenet
+    volumes:
+      - ./workers:/app/workers
+      - ./models:/app/models
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  # Model Worker 3 - SqueezeNet
+  worker_3:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+      args:
+        MODEL_TYPE: squeezenet
+    container_name: model_worker_squeezenet
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - MODEL_TYPE=squeezenet
+      - WORKER_NAME=worker_squeezenet
+    volumes:
+      - ./workers:/app/workers
+      - ./models:/app/models
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  # Model Worker 4 - ShuffleNet
+  worker_4:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+      args:
+        MODEL_TYPE: shufflenet
+    container_name: model_worker_shufflenet
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - MODEL_TYPE=shufflenet
+      - WORKER_NAME=worker_shufflenet
+    volumes:
+      - ./workers:/app/workers
+      - ./models:/app/models
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+  # Model Worker 5 - EfficientNet-B0
+  worker_5:
+    build:
+      context: .
+      dockerfile: workers/Dockerfile
+      args:
+        MODEL_TYPE: efficientnet_b0
+    container_name: model_worker_efficientnet
+    environment:
+      - DATABASE_URL=${DATABASE_URL}
+      - REDIS_HOST=${REDIS_HOST:-redis}
+      - REDIS_PORT=${REDIS_PORT:-6379}
+      - MODEL_TYPE=efficientnet_b0
+      - WORKER_NAME=worker_efficientnet
+    volumes:
+      - ./workers:/app/workers
+      - ./models:/app/models
+      - ./shared:/app/shared
+      - ./uploads:/app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - model_net
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+
+volumes:
+  postgres_data:
+  redis_data:
+
+networks:
+  model_net:
+    driver: bridge
